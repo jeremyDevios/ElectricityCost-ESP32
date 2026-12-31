@@ -100,6 +100,16 @@ Tout est en haut de `common/cost_ui.h` :
 - `TRANSITION_MS`, `REVEAL_MS`, `PULSE_MS` → durées des animations
 - `CHART_*`, `GAUGE_*`, `*_Y` → positions et tailles
 
+### Couleur de la LED
+La LED RGB de la carte clignote selon le coût du jour (`sensor.prix_journalier_total`):
+- Bleu: jusqu'à 1 €
+- Vert: de 1 à 3 €
+- Orange: de 3 à 5 €
+- Rouge: au-delà de 5 €
+- Blanc: prix indisponible
+
+Les seuils se modifient dans la section `interval:` du fichier YAML.
+
 ## 📊 Fonctionnement du graphique
 
 Le système conserve les 4 dernières valeurs:
