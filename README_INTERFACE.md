@@ -9,10 +9,12 @@
 
 ### 1. Configuration ESPHome
 Le fichier `electricityCostEspHome.yml` est déjà configuré avec:
-- Interface graphique style "ELECTRIC COST"
+- Interface graphique style "ELECTRIC COST", dessinée par `common/cost_ui.h`
 - Récupération des données depuis Home Assistant
 - Graphique des 4 derniers jours
 - Contrôle de luminosité
+
+⚠️ Copiez aussi le dossier `common/` (polices et `cost_ui.h`) à côté du fichier YAML : la compilation en a besoin.
 
 ### 2. Configuration Home Assistant
 
@@ -81,15 +83,22 @@ esphome run electricityCostEspHome.yml
 
 ## 🎨 Personnalisation
 
+![Aperçu simulé de l'écran](Prototype/interface.gif)
+
+### Modifier les textes
+`label_title` et `label_month`, dans les `substitutions:` du fichier YAML.
+
 ### Modifier les polices
 Les polices sont définies dans la section `font:` du fichier YAML.
-Ajustez les tailles selon vos préférences.
+La liste `glyphs` contient les seuls caractères disponibles à l'écran : ajoutez-y ceux qui manquent.
 
-### Modifier les couleurs
-Dans le lambda du display:
-- `Color::WHITE` → Blanc (255, 255, 255)
-- `Color(200, 160, 0)` → Doré (couleur du graphique)
-- `Color(180, 180, 180)` → Gris pour "This Month"
+### Modifier les couleurs, la jauge et les animations
+Tout est en haut de `common/cost_ui.h` :
+- `LEVELS` et `LEVEL_COLORS` → paliers en euros et leurs couleurs (la LED se règle à part, dans le YAML)
+- `GAUGE_MAX` → montant pour lequel la jauge est pleine
+- `COLOR_CURVE` → couleur de la courbe
+- `TRANSITION_MS`, `REVEAL_MS`, `PULSE_MS` → durées des animations
+- `CHART_*`, `GAUGE_*`, `*_Y` → positions et tailles
 
 ### Couleur de la LED
 La LED RGB de la carte clignote selon le coût du jour (`sensor.prix_journalier_total`):
@@ -100,14 +109,6 @@ La LED RGB de la carte clignote selon le coût du jour (`sensor.prix_journalier_
 - Blanc: prix indisponible
 
 Les seuils se modifient dans la section `interval:` du fichier YAML.
-
-### Ajuster le graphique
-```cpp
-int graph_x = 30;        // Position X
-int graph_y = 250;       // Position Y de la base
-int graph_width = 112;   // Largeur
-int graph_height = 50;   // Hauteur max
-```
 
 ## 📊 Fonctionnement du graphique
 
@@ -128,6 +129,9 @@ J-3 ← J-2 ← J-1 ← J actuel
 - Vérifiez que Home Assistant est connecté
 - Vérifiez les entity_id dans le fichier YAML
 - Vérifiez les logs ESPHome: `esphome logs electricityCostEspHome.yml`
+
+### L'écran est brouillé ou reste noir
+- Le bus SPI de l'écran tourne à 40 MHz pour des animations fluides. Essayez `data_rate: 20MHz` dans la section `display:`
 
 ### Le graphique ne s'affiche pas
 - Vérifiez que les 4 sensors ont des valeurs
@@ -153,7 +157,6 @@ input_number.prix_jour_moins_1  → Prix J-1
 ## 🌟 Améliorations possibles
 
 1. **Ajouter les heures creuses/pleines** avec des couleurs différentes
-2. **Animation de transition** entre les valeurs
-3. **Afficher la date** sous chaque point du graphique
-4. **Ajouter un indicateur de tendance** (↑↓)
-5. **Mode nuit** avec luminosité réduite automatiquement
+2. **Afficher la date** sous chaque point du graphique
+3. **Ajouter un indicateur de tendance** (↑↓)
+4. **Mode nuit** avec luminosité réduite automatiquement

@@ -20,6 +20,10 @@ substitutions:
   # LED RGB
   rgb_led: GPIO8
 
+  # Textes affichés à l'écran
+  label_title: "ELECTRIC COST"
+  label_month: "This Month"
+
 spi:
   clk_pin: $clk_pin
   miso_pin: $miso_pin
@@ -31,8 +35,6 @@ esp32:
   flash_size: 4MB
   framework:
     type: esp-idf
-    version: 5.3.1
-    platform_version: 6.9.0
     sdkconfig_options:
       CONFIG_ESPTOOLPY_FLASHSIZE_DETECT: y
       CONFIG_ESPTOOLPY_FLASHSIZE_4MB: y
@@ -49,13 +51,19 @@ esphome:
   name: $id
   name_add_mac_suffix: false
   area: $area
+  includes:
+    - common/cost_ui.h
+  # Rafraîchit l'écran seulement quand une animation ou une valeur le demande
+  on_loop:
+    - lambda: |-
+        if (cost_ui::ui.tick(millis(), id(prix_journalier).state, id(prix_mois).state, id(jour_moins_3).state,
+                             id(jour_moins_2).state, id(jour_moins_1).state))
+          id(tft_ha).update();
   project:
     name: "${vendor}.${model}"
     version: "${device_version}"
   platformio_options:
     board_build.flash_mode: dio
-    platform_packages:
-      - platformio/toolchain-xtensa-esp-elf @ 14.2.0+20241119
 
 api:
 
@@ -137,23 +145,31 @@ sensor:
 
 
 
-# Polices pour l'interface
+# Polices pour l'interface (bpp: 4 = bords lissés)
 font:
   - file: "common/Gotham-Medium.otf"
     id: gotham_title
-    size: 20
-    
+    size: 16
+    bpp: 4
+    glyphs: &texte " !%'()+,-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÂÇÈÉÊÎÔÛàâçèéêîôùû€"
+
   - file: "common/Gotham-Medium.otf"
     id: gotham_large
-    size: 48
-    
+    size: 38
+    bpp: 4
+    glyphs: "0123456789,-"
+
   - file: "common/Gotham-Medium.otf"
     id: gotham_medium
-    size: 32
-    
+    size: 26
+    bpp: 4
+    glyphs: " 0123456789,-€"
+
   - file: "common/Gotham-Medium.otf"
     id: gotham_small
-    size: 16
+    size: 13
+    bpp: 4
+    glyphs: *texte
 
 output:
   - platform: ledc
@@ -261,96 +277,10 @@ display:
     model: Waveshare 1.47in 172X320
     id: tft_ha
     rotation: 0
-    update_interval: 5s
+    data_rate: 40MHz
+    # L'image précédente est conservée : cost_ui.h ne redessine que ce qui change
+    auto_clear_enabled: false
+    update_interval: never
     lambda: |-
-      // Fond noir
-      it.fill(Color::BLACK);
-      
-      // Titre "ELECTRIC COST" en haut
-      it.print(it.get_width() / 2, 30, id(gotham_title), Color::WHITE, TextAlign::TOP_CENTER, "ELECTRIC COST");
-      
-      // Prix du jour (grand)
-      if (id(prix_journalier).has_state()) {
-        char buf_jour[20];
-        snprintf(buf_jour, sizeof(buf_jour), "%.2f€", id(prix_journalier).state);
-        it.print(it.get_width() / 2, 70, id(gotham_large), Color::WHITE, TextAlign::TOP_CENTER, buf_jour);
-      } else {
-        it.print(it.get_width() / 2, 70, id(gotham_large), Color::WHITE, TextAlign::TOP_CENTER, "--,--€");
-      }
-      
-      // "This Month"
-      it.print(it.get_width() / 2, 140, id(gotham_small), Color(180, 180, 180), TextAlign::TOP_CENTER, "This Month");
-      
-      // Prix du mois
-      if (id(prix_mois).has_state()) {
-        char buf_mois[20];
-        snprintf(buf_mois, sizeof(buf_mois), "%.2f€", id(prix_mois).state);
-        it.print(it.get_width() / 2, 160, id(gotham_medium), Color::WHITE, TextAlign::TOP_CENTER, buf_mois);
-      } else {
-        it.print(it.get_width() / 2, 160, id(gotham_medium), Color::WHITE, TextAlign::TOP_CENTER, "--,--€");
-      }
-      
-      // === GRAPHIQUE ===
-      int graph_x = 30;        // Position X de départ
-      int graph_y = 250;       // Position Y de la ligne de base
-      int graph_width = 112;   // Largeur totale du graphique
-      int graph_height = 50;   // Hauteur maximale
-      
-      // Récupérer les 4 valeurs
-      float values[4] = {0, 0, 0, 0};
-      bool has_values[4] = {false, false, false, false};
-      
-      if (id(jour_moins_3).has_state()) {
-        values[0] = id(jour_moins_3).state;
-        has_values[0] = true;
-      }
-      if (id(jour_moins_2).has_state()) {
-        values[1] = id(jour_moins_2).state;
-        has_values[1] = true;
-      }
-      if (id(jour_moins_1).has_state()) {
-        values[2] = id(jour_moins_1).state;
-        has_values[2] = true;
-      }
-      if (id(jour_actuel).has_state()) {
-        values[3] = id(jour_actuel).state;
-        has_values[3] = true;
-      }
-      
-      // Trouver le max pour normaliser
-      float max_val = 0.1; // Valeur minimum pour éviter division par zéro
-      for (int i = 0; i < 4; i++) {
-        if (has_values[i] && values[i] > max_val) {
-          max_val = values[i];
-        }
-      }
-      
-      // Dessiner la courbe en doré/jaune
-      int spacing = graph_width / 3; // Espacement entre les points
-      int prev_x = -1, prev_y = -1;
-      
-      for (int i = 0; i < 4; i++) {
-        if (has_values[i]) {
-          int x = graph_x + (i * spacing);
-          int y = graph_y - (int)((values[i] / max_val) * graph_height);
-          
-          // Dessiner une ligne depuis le point précédent
-          if (prev_x >= 0) {
-            it.line(prev_x, prev_y, x, y, Color(200, 160, 0)); // Doré
-            it.line(prev_x, prev_y + 1, x, y + 1, Color(200, 160, 0)); // Épaissir la ligne
-          }
-          
-          prev_x = x;
-          prev_y = y;
-        }
-      }
-      
-      // Labels des valeurs en bas
-      char label_buf[10];
-      for (int i = 0; i < 4; i++) {
-        if (has_values[i]) {
-          int x = graph_x + (i * spacing);
-          snprintf(label_buf, sizeof(label_buf), "%.2f", values[i]);
-          it.print(x, graph_y + 10, id(gotham_small), Color(150, 150, 150), TextAlign::TOP_CENTER, label_buf);
-        }
-      }
+      cost_ui::ui.draw(it, "$label_title", "$label_month", id(gotham_title), id(gotham_large), id(gotham_medium),
+                       id(gotham_small));
