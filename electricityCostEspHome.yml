@@ -19,6 +19,8 @@ substitutions:
   lcd_backlight_pin: GPIO22
   # LED RGB
   rgb_led: GPIO8
+  # Bouton BOOT de la carte
+  button_pin: GPIO9
 
   # Textes affichés à l'écran
   label_title: "ELECTRIC COST"
@@ -56,7 +58,9 @@ esphome:
   # Rafraîchit l'écran seulement quand une animation ou une valeur le demande
   on_loop:
     - lambda: |-
-        if (cost_ui::ui.tick(millis(), id(prix_journalier).state, id(prix_mois).state, id(jour_moins_3).state,
+        // Pendant la démo, le prix simulé remplace celui du jour
+        const float jour = std::isnan(id(demo_prix)) ? id(prix_journalier).state : id(demo_prix);
+        if (cost_ui::ui.tick(millis(), jour, id(prix_mois).state, id(jour_moins_3).state,
                              id(jour_moins_2).state, id(jour_moins_1).state))
           id(tft_ha).update();
   project:
@@ -220,9 +224,109 @@ light:
           min_brightness: 50%
           max_brightness: 100%
 
-# Automation pour changer la couleur selon le prix
-interval:
-  - interval: 10s
+globals:
+  # Prix simulé pendant la démo (NaN = démo inactive)
+  - id: demo_prix
+    type: float
+    initial_value: 'NAN'
+
+binary_sensor:
+  - platform: gpio
+    id: demo_button
+    internal: true
+    pin:
+      number: $button_pin
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on: 20ms
+    on_press:
+      - script.execute: demo
+
+script:
+  # Démo : chaque palier clignote 2 fois, à l'écran et sur la LED
+  - id: demo
+    mode: single  # un nouvel appui pendant la démo est ignoré
+    then:
+      # Bleu
+      - globals.set:
+          id: demo_prix
+          value: '0.5'
+      - repeat:
+          count: 2
+          then:
+            - light.turn_on:
+                id: rgb_onboard_light
+                effect: none
+                brightness: 80%
+                red: 0%
+                green: 0%
+                blue: 100%
+            - delay: 500ms
+            - light.turn_off: rgb_onboard_light
+            - delay: 400ms
+      # Vert
+      - globals.set:
+          id: demo_prix
+          value: '2.0'
+      - repeat:
+          count: 2
+          then:
+            - light.turn_on:
+                id: rgb_onboard_light
+                effect: none
+                brightness: 80%
+                red: 0%
+                green: 100%
+                blue: 0%
+            - delay: 500ms
+            - light.turn_off: rgb_onboard_light
+            - delay: 400ms
+      # Orange
+      - globals.set:
+          id: demo_prix
+          value: '4.0'
+      - repeat:
+          count: 2
+          then:
+            - light.turn_on:
+                id: rgb_onboard_light
+                effect: none
+                brightness: 80%
+                red: 100%
+                green: 50%
+                blue: 0%
+            - delay: 500ms
+            - light.turn_off: rgb_onboard_light
+            - delay: 400ms
+      # Rouge
+      - globals.set:
+          id: demo_prix
+          value: '6.0'
+      - repeat:
+          count: 2
+          then:
+            - light.turn_on:
+                id: rgb_onboard_light
+                effect: none
+                brightness: 80%
+                red: 100%
+                green: 0%
+                blue: 0%
+            - delay: 500ms
+            - light.turn_off: rgb_onboard_light
+            - delay: 400ms
+      # Retour aux vraies valeurs
+      - globals.set:
+          id: demo_prix
+          value: 'NAN'
+      - script.execute: update_led
+
+  # Couleur de la LED selon le prix
+  - id: update_led
     then:
       - lambda: |-
           // Vérifier si le prix journalier est disponible
@@ -264,6 +368,17 @@ interval:
             call.set_brightness(0.3);
             call.perform();
           }
+
+# Automation pour changer la couleur selon le prix
+interval:
+  - interval: 10s
+    then:
+      - if:
+          condition:
+            not:
+              script.is_running: demo
+          then:
+            - script.execute: update_led
 
 # https://esphome.io/components/display/
 # TFT Display (ST7789)
