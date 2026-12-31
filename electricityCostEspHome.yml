@@ -189,7 +189,7 @@ light:
     default_transition_length: 0s
     chipset: WS2812
     num_leds: 1
-    rgb_order: grb
+    rgb_order: rgb # Ordre des canaux de la LED de cette carte (en grb, rouge et vert sont inversés)
     effects:
       - pulse:
           name: "Slow Pulse"
@@ -210,7 +210,8 @@ interval:
     then:
       - lambda: |-
           // Vérifier si le prix journalier est disponible
-          if (id(prix_journalier).has_state()) {
+          // (NaN = Home Assistant renvoie "unavailable" ou "unknown")
+          if (id(prix_journalier).has_state() && !std::isnan(id(prix_journalier).state)) {
             float prix = id(prix_journalier).state;
             
             // Log pour déboguer
@@ -220,18 +221,22 @@ interval:
             call.set_brightness(0.8); // 80% de luminosité
             call.set_effect("Slow Pulse"); // Effet de clignotement doux
             
-            if (prix >= 3.0) {
-              // Rouge si >= 3€
-              ESP_LOGD("led", "Couleur: ROUGE (>= 3.0)");
-              call.set_rgb(1.0, 0.0, 0.0);
-            } else if (prix >= 1.0) {
-              // Orange si >= 1€
-              ESP_LOGD("led", "Couleur: ORANGE (>= 1.0)");
+            if (prix <= 1.0f) {
+              // Bleu jusqu'à 1€
+              ESP_LOGD("led", "Couleur: BLEU (<= 1.0)");
+              call.set_rgb(0.0, 0.0, 1.0);
+            } else if (prix <= 3.0f) {
+              // Vert de 1 à 3€
+              ESP_LOGD("led", "Couleur: VERT (<= 3.0)");
+              call.set_rgb(0.0, 1.0, 0.0);
+            } else if (prix <= 5.0f) {
+              // Orange de 3 à 5€
+              ESP_LOGD("led", "Couleur: ORANGE (<= 5.0)");
               call.set_rgb(1.0, 0.5, 0.0);
             } else {
-              // Vert si < 1€
-              ESP_LOGD("led", "Couleur: VERT (< 1.0)");
-              call.set_rgb(0.0, 1.0, 0.0);
+              // Rouge au-delà de 5€
+              ESP_LOGD("led", "Couleur: ROUGE (> 5.0)");
+              call.set_rgb(1.0, 0.0, 0.0);
             }
             
             call.perform();

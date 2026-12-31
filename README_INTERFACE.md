@@ -91,6 +91,16 @@ Dans le lambda du display:
 - `Color(200, 160, 0)` → Doré (couleur du graphique)
 - `Color(180, 180, 180)` → Gris pour "This Month"
 
+### Couleur de la LED
+La LED RGB de la carte clignote selon le coût du jour (`sensor.prix_journalier_total`):
+- Bleu: jusqu'à 1 €
+- Vert: de 1 à 3 €
+- Orange: de 3 à 5 €
+- Rouge: au-delà de 5 €
+- Blanc: prix indisponible
+
+Les seuils se modifient dans la section `interval:` du fichier YAML.
+
 ### Ajuster le graphique
 ```cpp
 int graph_x = 30;        // Position X
